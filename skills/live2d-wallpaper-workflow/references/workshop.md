@@ -30,6 +30,7 @@ python scripts/check_workshop.py ./demo --reference ./sample-a --reference ./sam
 
 1. 分清首发和更新。首发遇到已有发布 ID、作者 ID 或精选标记应停下查来源。更新时核对自己的条目，保留编辑器维护的关联信息。不要自行填入 approved、official 或虚构 tags。已上架作品出现这些字段不能单独证明违规。[官方精选说明](https://steamcommunity.com/app/431960/discussions/9/1697221160904462132/)解释了团队筛选流程。
 2. 用编辑器选择符合实际的分类和年龄分级。不要以其他作品的标签数量推断封号机制。确认条目标题、描述、素材授权、署名及预览准确，若界面要求披露 AI 素材则按事实选择。移除广告、引流、无关程序、凭据和本机路径。对用户可选文件、快捷方式和外部链接逐个核对用途。
+   - 分类仍显示 `Unspecified` 时在编辑器中选择准确题材。留意标签文本里的代码围栏，避免把整段示例代码粘贴到属性面板。遇到邀请评价的字样先看上下文。按[开发者的工坊指南](https://steamcommunity.com/workshop/discussions/18446744073709551615/2828702373007877657/?appid=431960)，互赞、互收藏可能构成操纵投票。普通致谢或评价邀请不能单凭关键词判为违规。审核期间不要重复上传。
 3. 按[用户属性文档](https://docs.wallpaperengine.io/en/scene/userproperties/overview.html)检查 general.properties 的键、类型、初值、范围和排序。用编辑器提供的标题、描述、分隔线、分组和翻译。标题与描述优先使用文档列出的简单 Markdown。html_labels 统计旧式排版，需在目标客户端查看换行、样式和文本是否正常。不要假定任意 HTML 都受支持。条件示例为 `motion.value && follow.value`，下拉框比较实际选项值。
 4. [SceneScript 属性事件](https://docs.wallpaperengine.io/en/scene/scenescript/reference/event/applyUserProperties.html)首次传入完整值，此后往往只有变化项。按键是否存在处理原始值，验证 false 和 0。不要套用网页壁纸的事件结构。用[自定义网格](https://docs.wallpaperengine.io/en/scene/scenescript/tutorial/models.html)时核对顶层资源注册与初始化顺序，逐个验证模块、材质、纹理和内置依赖。
 5. 关闭并重开已保存的工程，在运行预览里检查日志、资源、控件开关、极值、连点、拖动、暂停和恢复。恢复用户默认值。对照前后文件清单，检查发布目录里的所有额外文件。预览画面需适合所有年龄、准确反映成品。按[发布指南](https://docs.wallpaperengine.io/en/scene/first/publishing.html)，动画 GIF 必须为正方形且不超过 256 × 256，预览上限 1 MB，建议低于 500 KB。工具保守使用十进制字节。另行解码全部帧并检查循环，不把 GIF 尺寸限制套到静态 PNG 上。

@@ -24,6 +24,7 @@ HINTS = {
     "review-code": r"\b(?:eval|Function|fetch|require|XMLHttpRequest|WebSocket|executeUserShortcut|openURL)\s*\("
                    r"|<\s*(?:object|embed|script|svg)\b|\bon\w+\s*=\s*['\"]",
     "review-address": r"(?:https?|steam|file)://|javascript:|(?<!\w)[A-Za-z]:[\\/]|/(?:home|Users)/",
+    "check-rating-request": r"(?i:rate\s+for\s+rate|fav\s+for\s+fav|positive\s+rating|互赞|互评|好评)",
     "possible-secret": r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_-]?key|access[_-]?token|"
                        r"password|secret)\s*['\"]?\s*[:=]|\b(?:gh[pousr]_|github_pat_)[a-zA-Z0-9_]{20,}",
 }
@@ -172,6 +173,8 @@ class Review:
             tags = fields["tags"]
             if not isinstance(tags, list) or len(tags) != 1 or not all(isinstance(x, str) and x.strip() for x in tags):
                 self.flag("unusual-tags")
+            elif tags[0].strip().casefold() == "unspecified":
+                self.flag("select-genre-in-editor")
             elif mode != "update":
                 self.flag("verify-genre-in-editor")
         if {"contentrating", "ratingsex", "ratingviolence"}.intersection(fields):
@@ -235,6 +238,9 @@ class Review:
                     self.block("slider-range", where)
                 elif "step" in item and not math.isclose((val-lo)/step, round((val-lo)/step), abs_tol=1e-6):
                     self.flag("slider-step", where)
+            label = item.get("text")
+            if isinstance(label, str) and ("```" in label or "~~~" in label):
+                self.flag("check-pasted-code-block", where)
             if kind == "usershortcut":
                 self.flag("check-shortcut", where)
             expr = item.get("condition", "")

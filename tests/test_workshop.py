@@ -55,6 +55,17 @@ class Cases(unittest.TestCase):
         self.assertIn("unusual-tags", self.check())
         self.assertEqual(self.result["exit"], 1)
 
+    def test_pasted_code_and_genre(self):
+        self.p["tags"] = ["Unspecified"]
+        self.p["general"]["properties"]["note"] = {
+            "type": "text", "text": "```html\n<p>Example</p>\n```"}
+        self.assertTrue({"select-genre-in-editor", "check-pasted-code-block"} <= self.check())
+
+    def test_rating_request_needs_context(self):
+        self.p["description"] = "rate for rate"
+        self.assertIn("check-rating-request", self.check())
+        self.assertEqual(self.result["exit"], 1)
+
     def test_nested_duplicate(self):
         (self.folder / "project.json").write_text('{"x":{"foo":1,"Foo":2}}')
         self.assertEqual(review(self.folder)["exit"], 2)
