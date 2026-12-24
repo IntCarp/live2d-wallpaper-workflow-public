@@ -1,0 +1,4 @@
+interface:
+  display_name: "插画动效与交互壁纸"
+  short_description: "从插画分层、动作调试到原生交互壁纸和创意工坊发布前检查"
+  default_prompt: "用 $live2d-wallpaper-workflow 检查这张分层插画，先试做一只手的动作，再验证交互、接缝和循环。"
