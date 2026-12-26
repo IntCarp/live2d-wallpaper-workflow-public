@@ -13,7 +13,8 @@ GUIDE = "https://store.steampowered.com/news/app/431960/view/686398872497422522"
 CHANNEL = "Publish and update only through Wallpaper Engine. No external uploader."
 EXECUTABLE = {".exe", ".msi", ".scr", ".dll", ".sys", ".com", ".bat", ".cmd",
               ".ps1", ".vbs", ".hta", ".url", ".lnk", ".jar", ".reg", ".appx"}
-TEXT = {".json", ".js", ".mjs", ".html", ".htm", ".css", ".frag", ".vert", ".txt", ".svg"}
+JSON_EXTENSIONS = {".json", ".tex-json"}
+TEXT = JSON_EXTENSIONS | {".js", ".mjs", ".html", ".htm", ".css", ".frag", ".vert", ".txt", ".svg"}
 ID_FIELDS = {"workshopid", "publishedfileid", "publishfileid", "authorsteamid", "workshopurl"}
 LIMIT = 64 * 1024 * 1024
 # Static hints only. Never execute code, resolve URLs or include matched text in reports.
@@ -274,7 +275,7 @@ class Review:
             self.flag("manual-check-large-file", name)
             return
         text = path.read_text(encoding="utf-8-sig")
-        if path.suffix.lower() != ".json":
+        if path.suffix.lower() not in JSON_EXTENSIONS:
             self.inspect_text(text, name, scene)
             return
         data = parse(text)

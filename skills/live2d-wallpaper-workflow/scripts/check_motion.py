@@ -1,4 +1,4 @@
-"""离线检查二维网格的采样姿态。"""
+"""离线检查二维网格与具名测段的采样姿态。"""
 
 import argparse
 import json
@@ -18,7 +18,7 @@ class Parser(argparse.ArgumentParser):
 
 def options():
     parser = Parser(prog="check_motion.py", add_help=False,
-                    description="读取网格采样，输出 JSON。返回码 0 通过，1 有异常，2 输入无效。")
+                    description="读取网格或测段采样，输出 JSON。返回码 0 通过，1 有异常，2 输入无效。")
     parser.add_argument("-h", "--help", action="help", help="显示说明并退出")
     parser.add_argument("source", metavar="输入", help="UTF-8 JSON 文件，传入 - 从标准输入读取")
     parser.add_argument("--loop", action="store_true", help="比较首尾姿态，采样须包含周期终点")
@@ -39,32 +39,62 @@ def number(x):
     return type(x) in (int, float) and math.isfinite(x)
 
 
-def coordinates(points):
-    if not isinstance(points, list) or len(points) < 3:
-        raise Invalid("每组坐标至少需要三个点。")
+def coordinates(points, minimum):
+    if not isinstance(points, list) or len(points) < minimum:
+        raise Invalid(f"每组坐标至少需要 {minimum} 个点。")
     for p in points:
         if not isinstance(p, list) or len(p) != 2 or not all(map(number, p)):
             raise Invalid("每个点必须是两个有限数构成的数组。")
     return points
 
 
+def valid_indices(row, size, point_count):
+    return (isinstance(row, list) and len(row) == size and
+            all(type(i) is int and 0 <= i < point_count for i in row))
+
+
+def prepare_segments(segments, rest):
+    names = set()
+    results = []
+    for i, spec in enumerate(segments):
+        if not isinstance(spec, dict) or set(spec) != {"name", "points", "min_ratio", "max_ratio"}:
+            raise Invalid(f"segments[{i}] 须包含且仅包含 name、points、min_ratio、max_ratio。")
+        name, pair = spec["name"], spec["points"]
+        if not isinstance(name, str) or not name.strip() or name.strip() in names:
+            raise Invalid(f"segments[{i}] 的名称须为非空且不重复的字符串。")
+        names.add(name.strip())
+        if not valid_indices(pair, 2, len(rest)) or pair[0] == pair[1]:
+            raise Invalid(f"segments[{i}] 需要两个不同且有效的点索引。")
+        low, high = spec["min_ratio"], spec["max_ratio"]
+        if not (number(low) and number(high) and 0 < low <= 1 <= high):
+            raise Invalid(f"segments[{i}] 的长度比范围须为有限数，且满足 0 < min_ratio <= 1 <= max_ratio。")
+        length = math.dist(rest[pair[0]], rest[pair[1]])
+        if not math.isfinite(length) or length <= 0:
+            raise Invalid(f"segments[{i}] 的静止长度须为正的有限数。")
+        results.append(dict(spec, rest_length=length, min_seen=None, max_seen=None, errors=0))
+    return results
+
+
 def validate(data, loop):
     if not isinstance(data, dict):
         raise Invalid("顶层须为 JSON 对象。")
-    if set(data) - {"rest", "triangles", "frames", "seams"}:
-        raise Invalid("顶层仅支持 rest、triangles、frames 和可选的 seams，请检查字段拼写。")
-    rest = coordinates(data.get("rest"))
-    triangles = data.get("triangles")
+    if set(data) - {"rest", "triangles", "frames", "seams", "segments"}:
+        raise Invalid("顶层仅支持 rest、triangles、frames、seams 和 segments，请检查字段拼写。")
+    triangles = data.get("triangles", [])
     seams = data.get("seams", [])
+    segments = data.get("segments", [])
     frames = data.get("frames")
-    if not triangles:
-        raise Invalid("triangles 不能为空。")
+    if not isinstance(segments, list):
+        raise Invalid("segments 须为数组。")
+    if not triangles and not segments:
+        raise Invalid("至少提供一个三角形或一条测段。")
+    minimum = 3 if triangles else 2
+    rest = coordinates(data.get("rest"), minimum)
     for items, size in ((triangles, 3), (seams, 2)):
         if not isinstance(items, list):
             raise Invalid("triangles 和 seams 须为数组。")
         for row in items:
-            if (not isinstance(row, list) or len(row) != size or
-                    any(type(i) is not int or not 0 <= i < len(rest) for i in row)):
+            if not valid_indices(row, size, len(rest)):
                 raise Invalid("三角形或接缝的索引数量、类型或范围有误。")
             if size == 2 and row[0] == row[1]:
                 raise Invalid("接缝需要两个不同的点索引。")
@@ -74,10 +104,10 @@ def validate(data, loop):
     for frame in frames:
         if not isinstance(frame, dict) or not number(frame.get("t")) or frame["t"] <= previous:
             raise Invalid("帧时间 t 须为严格递增的有限数。")
-        if len(coordinates(frame.get("points"))) != len(rest):
+        if len(coordinates(frame.get("points"), minimum)) != len(rest):
             raise Invalid("帧与基准的点数不一致。")
         previous = frame["t"]
-    return rest, triangles, seams, frames
+    return rest, triangles, seams, frames, prepare_segments(segments, rest)
 
 
 def area(points, triangle):
@@ -91,7 +121,7 @@ def exceeds(value, limit):
 
 
 def check(data, args):
-    rest, triangles, seams, frames = validate(data, args.loop)
+    rest, triangles, seams, frames, segments = validate(data, args.loop)
     counts = dict(degenerate_rest=0, flipped=0, collapsed=0, open_seams=0, loop_errors=0)
     worst = dict(rest_area=None, area_ratio=None, seam_distance=None, loop_distance=None)
 
@@ -121,6 +151,17 @@ def check(data, args):
     for frame in frames:
         points, t = frame["points"], frame["t"]
         check_seams(points, t)
+        for i, segment in enumerate(segments):
+            a, b = segment["points"]
+            ratio = math.dist(points[a], points[b]) / segment["rest_length"]
+            if not math.isfinite(ratio):
+                raise Invalid(f"segments[{i}] 长度比超出范围，请检查坐标单位和静止长度。")
+            if segment["min_seen"] is None or ratio < segment["min_seen"]["value"]:
+                segment["min_seen"] = dict(value=ratio, t=t)
+            if segment["max_seen"] is None or ratio > segment["max_seen"]["value"]:
+                segment["max_seen"] = dict(value=ratio, t=t)
+            if exceeds(segment["min_ratio"], ratio) or exceeds(ratio, segment["max_ratio"]):
+                segment["errors"] += 1
         for i, triangle, base in valid:
             ratio = area(points, triangle) / base
             record("area_ratio", ratio, i, t, minimum=True)
@@ -134,9 +175,14 @@ def check(data, args):
             record("loop_distance", distance, i, frames[-1]["t"])
             if exceeds(distance, args.loop_tol):
                 counts["loop_errors"] += 1
+    if segments:
+        counts["segment_errors"] = sum(segment["errors"] for segment in segments)
     status = "issues" if any(counts.values()) else "ok"
-    return dict(status=status, frames=len(frames), points=len(rest), seam_pairs=len(seams),
-                triangles=len(triangles), counts=counts, worst=worst)
+    result = dict(status=status, frames=len(frames), points=len(rest), seam_pairs=len(seams),
+                  triangles=len(triangles), counts=counts, worst=worst)
+    if segments:
+        result["segments"] = segments
+    return result
 
 
 def main():
